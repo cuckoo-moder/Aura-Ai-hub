@@ -1,0 +1,327 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'themeSeed', 'darkMode', 'e2eeEnabled', 'connectedAiIds',
+          'defaultSummarizerId', 'preferredLanguage', 'privacyCamera', 'privacyMic',
+          'privacyScreenContext', 'privacyDirectoryOptIn', 'voiceAlwaysActive',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'themeSeed', 'darkMode', 'vaultHash', 'vaultSalt', 'e2eeEnabled',
+          'connectedAiIds', 'defaultSummarizerId', 'preferredLanguage', 'privacyCamera',
+          'privacyMic', 'privacyScreenContext', 'privacyDirectoryOptIn', 'voiceAlwaysActive',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.themeSeed in ['sage', 'cobalt', 'terracotta', 'violet', 'graphite']
+        && data.darkMode is bool
+        && (!('vaultHash' in data) || (data.vaultHash is string && data.vaultHash.size() <= 256))
+        && (!('vaultSalt' in data) || (data.vaultSalt is string && data.vaultSalt.size() <= 128))
+        && data.e2eeEnabled is bool
+        && isValidStringList(data.connectedAiIds, 10)
+        && data.defaultSummarizerId is string && data.defaultSummarizerId.size() >= 1 && data.defaultSummarizerId.size() <= 64
+        && data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 64
+        && data.privacyCamera is bool
+        && data.privacyMic is bool
+        && data.privacyScreenContext is bool
+        && data.privacyDirectoryOptIn is bool
+        && data.voiceAlwaysActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'mode', 'participantIds', 'summarizerId',
+          'isEncrypted', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'mode', 'participantIds', 'summarizerId',
+          'isEncrypted', 'masterReport', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.mode in ['single', 'group']
+        && isValidStringList(data.participantIds, 8)
+        && data.summarizerId is string && data.summarizerId.size() >= 1 && data.summarizerId.size() <= 64
+        && data.isEncrypted is bool
+        && (!('masterReport' in data) || (data.masterReport is string && data.masterReport.size() <= 32000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, convId) {
+      return data.keys().hasAll([
+          'ownerId', 'conversationId', 'role', 'engineId', 'engineName',
+          'content', 'isEncrypted', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'conversationId', 'role', 'engineId', 'engineName',
+          'content', 'isEncrypted', 'turnGroupId', 'language', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.conversationId == convId
+        && isValidId(data.conversationId)
+        && data.role in ['user', 'assistant', 'summarizer']
+        && data.engineId is string && data.engineId.size() >= 1 && data.engineId.size() <= 64
+        && data.engineName is string && data.engineName.size() >= 1 && data.engineName.size() <= 80
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 48000
+        && data.isEncrypted is bool
+        && (!('turnGroupId' in data) || (data.turnGroupId is string && data.turnGroupId.size() <= 128))
+        && (!('language' in data) || (data.language is string && data.language.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSmartDevice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'state', 'value', 'unit', 'room',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'state', 'value', 'unit', 'room',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.category in ['light', 'climate', 'security', 'media', 'device_setting']
+        && data.state in ['on', 'off', 'active', 'locked', 'unlocked', 'standby']
+        && data.value is number && data.value >= 0 && data.value <= 1000
+        && data.unit is string && data.unit.size() <= 16
+        && data.room is string && data.room.size() >= 1 && data.room.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflowRoutine(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'triggerPhrase', 'steps', 'enabled', 'runCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'triggerPhrase', 'steps', 'enabled', 'runCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.triggerPhrase is string && data.triggerPhrase.size() >= 1 && data.triggerPhrase.size() <= 120
+        && isValidStringList(data.steps, 10)
+        && data.enabled is bool
+        && data.runCount is int && data.runCount >= 0 && data.runCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedInsight(data) {
+      return data.keys().hasAll([
+          'ownerId', 'authorName', 'title', 'summary', 'bestEngine', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'authorName', 'title', 'summary', 'bestEngine', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 24000
+        && data.bestEngine is string && data.bestEngine.size() >= 1 && data.bestEngine.size() <= 80
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'themeSeed', 'darkMode', 'vaultHash', 'vaultSalt', 'e2eeEnabled',
+          'connectedAiIds', 'defaultSummarizerId', 'preferredLanguage',
+          'privacyCamera', 'privacyMic', 'privacyScreenContext',
+          'privacyDirectoryOptIn', 'voiceAlwaysActive', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'participantIds', 'summarizerId', 'isEncrypted', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['masterReport', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(conversationId)
+            && isOwner(userId)
+            && resource.data.ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidChatMessage(incoming(), conversationId)
+            && incoming().createdAt == request.time
+            && getAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(deviceId)
+          && isOwner(userId)
+          && isValidSmartDevice(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(deviceId)
+          && isOwner(userId)
+          && isValidSmartDevice(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['state', 'value', 'name', 'room', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+      }
+
+      match /workflows/{workflowId} {
+        allow get: if isValidId(userId) && isValidId(workflowId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(workflowId)
+          && isOwner(userId)
+          && isValidWorkflowRoutine(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(workflowId)
+          && isOwner(userId)
+          && isValidWorkflowRoutine(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'runCount', 'steps', 'name', 'triggerPhrase', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(workflowId) && isOwner(userId);
+      }
+    }
+
+    match /shared_insights/{insightId} {
+      allow get: if isValidId(insightId) && isVerified()
+        && (existing().isPublic == true || existing().ownerId == request.auth.uid);
+      allow list: if isVerified()
+        && (resource.data.isPublic == true || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(insightId)
+        && isVerified()
+        && isValidSharedInsight(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.privacyDirectoryOptIn == true;
+      allow update: if isValidId(insightId)
+        && isVerified()
+        && isValidSharedInsight(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'bestEngine', 'isPublic', 'updatedAt']);
+      allow delete: if isValidId(insightId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+  }
+}

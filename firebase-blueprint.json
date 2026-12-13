@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "User preferences, Material You theme seed, vault lock hash, connected AI selection, and privacy permissions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "themeSeed": { "type": "string", "enum": ["sage", "cobalt", "terracotta", "violet", "graphite"] },
+        "darkMode": { "type": "boolean" },
+        "vaultHash": { "type": "string", "maxLength": 256 },
+        "vaultSalt": { "type": "string", "maxLength": 128 },
+        "e2eeEnabled": { "type": "boolean" },
+        "connectedAiIds": { "type": "array", "description": "List of enabled AI engine IDs (max 10)." },
+        "defaultSummarizerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "preferredLanguage": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "privacyCamera": { "type": "boolean" },
+        "privacyMic": { "type": "boolean" },
+        "privacyScreenContext": { "type": "boolean" },
+        "privacyDirectoryOptIn": { "type": "boolean" },
+        "voiceAlwaysActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "themeSeed",
+        "darkMode",
+        "e2eeEnabled",
+        "connectedAiIds",
+        "defaultSummarizerId",
+        "preferredLanguage",
+        "privacyCamera",
+        "privacyMic",
+        "privacyScreenContext",
+        "privacyDirectoryOptIn",
+        "voiceAlwaysActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII profile record for the signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A single-AI or multi-AI group comparison chat session synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["single", "group"] },
+        "participantIds": { "type": "array", "description": "Active AI engine IDs in this conversation (max 8)." },
+        "summarizerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "isEncrypted": { "type": "boolean" },
+        "masterReport": { "type": "string", "maxLength": 32000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "mode", "participantIds", "summarizerId", "isEncrypted", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An individual prompt, AI response, or Master Report message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant", "summarizer"] },
+        "engineId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "engineName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 48000 },
+        "isEncrypted": { "type": "boolean" },
+        "turnGroupId": { "type": "string", "maxLength": 128 },
+        "language": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "conversationId", "role", "engineId", "engineName", "content", "isEncrypted", "createdAt"]
+    },
+    "SmartDevice": {
+      "title": "SmartDevice",
+      "description": "Synced smart home appliance or OS setting state controllable via UI or voice.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["light", "climate", "security", "media", "device_setting"] },
+        "state": { "type": "string", "enum": ["on", "off", "active", "locked", "unlocked", "standby"] },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 16 },
+        "room": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "state", "value", "unit", "room", "createdAt", "updatedAt"]
+    },
+    "WorkflowRoutine": {
+      "title": "WorkflowRoutine",
+      "description": "Automated multi-step workflow triggered by voice command or dashboard tap.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "triggerPhrase": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "steps": { "type": "array", "description": "Action descriptions (max 10)." },
+        "enabled": { "type": "boolean" },
+        "runCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "triggerPhrase", "steps", "enabled", "runCount", "createdAt", "updatedAt"]
+    },
+    "SharedInsight": {
+      "title": "SharedInsight",
+      "description": "Opt-in shared Master Report summary published only when user privacy controls allow directory sharing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 24000 },
+        "bestEngine": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "authorName", "title", "summary", "bestEngine", "isPublic", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Owner-isolated workspace configuration, theme, vault hash, and privacy preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-isolated PII profile document."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Synced multi-AI and 1-on-1 chat sessions owned by the user."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Synced messages (plaintext or AES-GCM encrypted) belonging to a user conversation."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/SmartDevice" },
+      "description": "Smart home appliances and synced device setting states."
+    },
+    "/users/{userId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/WorkflowRoutine" },
+      "description": "Automated assistant routines and voice triggers."
+    },
+    "/shared_insights/{insightId}": {
+      "schema": { "$ref": "#/entities/SharedInsight" },
+      "description": "Opt-in shared master reports governed by user privacy settings."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Aura AI Hub",
+  "description": "Universal Material You multi-AI comparison council, voice-controlled assistant, sign-language vision, 100+ language translator, and end-to-end encrypted cross-device hub.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
